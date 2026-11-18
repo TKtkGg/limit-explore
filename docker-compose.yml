@@ -3,9 +3,9 @@ services:
     image: postgres:16
     container_name: explore-game-db
     environment:
-      POSTGRES_USER: gameuser
-      POSTGRES_PASSWORD: gamepass
-      POSTGRES_DB: explore_game
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     ports:
       - "5433:5432"
     volumes:

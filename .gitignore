@@ -34,3 +34,8 @@ build/
 
 
 AI_CONTEXT.md
+
+.env
+.env.*
+!.env.example
+**/application-local.properties
