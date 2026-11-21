@@ -1,18 +1,21 @@
 package com.example.backend.dto;
 
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
-public class UserDto {
+public class RegisterRequest {
     
-    @NotEmpty
+    @NotBlank 
+    @Size(max = 20)
     private String username;
 
-    @NotEmpty
+    @NotBlank
     @Email
+    @Size(max = 254)
     private String email;
 
-    @NotEmpty
+    @NotBlank
     private String password;
 
     public String getUsername() {

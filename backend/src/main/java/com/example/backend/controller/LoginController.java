@@ -11,13 +11,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
 
 import com.example.backend.dto.LoginRequest;
-import com.example.backend.entity.User;
+import com.example.backend.service.AuthService;
 import com.example.backend.service.UserPrincipal;
-import com.example.backend.service.UserService;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -26,24 +24,25 @@ import jakarta.validation.Valid;
 
 @RestController
 public class LoginController {
-    private UserService userService;
-    private PasswordEncoder passwordEncoder;
-    public LoginController(UserService userService, PasswordEncoder passwordEncoder) {
-        this.userService = userService;
-        this.passwordEncoder = passwordEncoder;
+    private final AuthService authService;
+    private final SecurityContextRepository securityContextRepository;
+
+    public LoginController(
+        AuthService authService,
+        SecurityContextRepository securityContextRepository
+    ) {
+        this.authService = authService;
+        this.securityContextRepository = securityContextRepository;
     }
 
     @PostMapping("/auth/login")
-    public ResponseEntity<Map<String, String>> login(@RequestBody @Valid LoginRequest loginRequest, HttpServletRequest request) {
-        User user = userService.findByEmail(loginRequest.getEmail());
-        if (user == null) {
-            return ResponseEntity.badRequest().body(Map.of("message", "User not found"));
-        }
-        if (!passwordEncoder.matches(loginRequest.getPassword(), user.getPassword())) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Invalid password"));
-        }
+    public ResponseEntity<Map<String, String>> login(
+        @RequestBody @Valid LoginRequest loginRequest,
+        HttpServletRequest request,
+        HttpServletResponse response
+    ) {
+        UserPrincipal principal = authService.authenticate(loginRequest);
 
-        UserPrincipal principal = new UserPrincipal(user);
         UsernamePasswordAuthenticationToken authentication = 
             new UsernamePasswordAuthenticationToken(
                 principal, null, principal.getAuthorities()
@@ -52,13 +51,11 @@ public class LoginController {
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);
+        
+        request.getSession(true);
+        request.changeSessionId();
 
-        HttpSession session = request.getSession(true);
-        session.setAttribute(
-            HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
-            context
-        );
-
+        securityContextRepository.saveContext(context, request, response);
 
         return ResponseEntity.ok(Map.of("message", "ok"));
     }
