@@ -1,5 +1,6 @@
 package com.example.backend.exception;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -27,4 +28,18 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleDuplicateEmailException(DuplicateEmailException e) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", e.getMessage()));
     }
+
+    @ExceptionHandler(GameSessionCapacityExceededException.class)
+    public ResponseEntity<Map<String, Object>> handleGameSessionCapacityExceeded(
+        GameSessionCapacityExceededException exception
+    ) {
+        return ResponseEntity
+            .status(HttpStatus.SERVICE_UNAVAILABLE)
+            .header(HttpHeaders.RETRY_AFTER, "60")
+            .body(Map.of(
+                "message",
+                "現在ゲームを開始できません。しばらくしてから再試行してください。"
+            ));
+    }
+
 }

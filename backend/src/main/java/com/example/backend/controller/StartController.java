@@ -6,6 +6,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.example.backend.service.GameSessionManager;
 import com.example.backend.service.StartService;
+
+import jakarta.validation.Valid;
+
 import com.example.backend.dto.StartRequest;
 
 import java.util.Map;
@@ -13,8 +16,8 @@ import java.util.UUID;
 
 @RestController
 public class StartController {
-    private StartService startService;
-    private GameSessionManager gameSessionManager;
+    private final StartService startService;
+    private final GameSessionManager gameSessionManager;
 
     public StartController(StartService startService, GameSessionManager gameSessionManager) {
         this.startService = startService;
@@ -22,10 +25,18 @@ public class StartController {
     }
 
     @PostMapping("/start")
-    public Map<String, String> start(@RequestBody StartRequest request) {
+    public Map<String, String> start(@RequestBody @Valid StartRequest request) {
         String sessionId = UUID.randomUUID().toString();
+
         this.gameSessionManager.createGameSession(sessionId);
-        this.startService.start(request.getName(), sessionId);
+
+        try {
+            startService.start(request.getName().trim(), sessionId);
+        } catch (RuntimeException exception) {
+            gameSessionManager.removeGameSession(sessionId);
+            throw exception;
+        }
+        
         return Map.of("sessionId", sessionId);
     }
 }

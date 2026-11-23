@@ -22,6 +22,7 @@ public class GameSession {
     private List<CardState> cardLineup = new ArrayList<>();
     private List<CardState> cardDisplay = new ArrayList<>();
 
+
     public GameSession(String sessionId, PlayerState playerState, MoveState moveState, BattleState battleState, TreasureState treasureState, ShopState shopState, EnemyState enemyState) {
         this.sessionId = sessionId;
         this.playerState = playerState;
