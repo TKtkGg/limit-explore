@@ -25,7 +25,7 @@ export default function CardPage() {
     const [isChoosing, setIsChoosing] = useState(false);
     const { playBgm } = useAudio();
     useRequireSession();
-    useRequireActiveGame();
+    const phaseReady = useRequireActiveGame();
     
     useEffect(() => {
         playBgm(BGM.cave);
@@ -33,6 +33,8 @@ export default function CardPage() {
     }, [playBgm]);
 
     useEffect(() => {
+        if (!phaseReady) return;
+
         const fetchCards = async () => {
             setIsLoading(true);
             try {
@@ -53,15 +55,14 @@ export default function CardPage() {
             }
         };
         fetchCards();
-    }, []);
+    }, [phaseReady]);
 
     const handleChooseCard = async (card: CardState) => {
         if (chosenCard || isChoosing || isLoading) return;
 
         setIsChoosing(true);
         try {
-            const response = await apiPost("/card/choose", { chosenCard: card });
-            setCards(response.display ?? []);
+            const response = await apiPost("/card/choose", { cardName: card.name });
             setChosenCard(response.chosenCard ?? card);
             setError(null);
         } catch (err: unknown) {

@@ -1,7 +1,6 @@
 package com.example.backend.controller;
 
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -29,7 +28,7 @@ public class SaveController {
         return Map.of("message", "ok");
     }
 
-    @GetMapping("/save")
+    @PostMapping("/save/load")
     public Map<String, String> load(@AuthenticationPrincipal UserPrincipal principal) throws Exception {
         String sessionId = saveService.load(principal.getUserId());
         if (sessionId == null) {

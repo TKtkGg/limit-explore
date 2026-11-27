@@ -8,4 +8,5 @@ import com.example.backend.entity.ScoreRecord;
 
 public interface ScoreRecordRepository extends JpaRepository<ScoreRecord, Long> {
     List<ScoreRecord> findTop100ByOrderByScoreDesc();
+    boolean existsByGameSessionId(String gameSessionId);
 }

@@ -15,8 +15,8 @@ export default function GameOverPage() {
     const router = useRouter();
     const [error, setError] = useState<string | null>(null);
     const [score, setScore] = useState<number>(0);
-    const [isLoggedIn, setIsLoggedIn] = useState(false);
     const [registerScore, setRegisterScore] = useState<boolean>(false);
+    const [scoreEligible, setScoreEligible] = useState<boolean>(false);
     const { playBgm, stopBgm } = useAudio();
     useRequireSession();
 
@@ -26,22 +26,12 @@ export default function GameOverPage() {
     }, [playBgm, stopBgm]);
 
     useEffect(() => {
-        const fetchUser = async () => {
-            const user = await apiGet("/auth/user");
-            if (user.authenticated) {
-                setIsLoggedIn(true);
-            } else {
-                setIsLoggedIn(false);
-            }
-        }
-        fetchUser();
-    }, []);
-
-    useEffect(() => {
         const fetchGameover = async () => {
             try {
                 const response = await apiGet("/gameover");
                 setScore(response.score);
+                setRegisterScore(response.scoreRegistered);
+                setScoreEligible(response.scoreEligible);
                 setError(null);
             } catch (err: unknown) {
                 if (err instanceof Error) {
@@ -86,7 +76,7 @@ export default function GameOverPage() {
 
                     <div className="flex flex-col items-center gap-4">
                         {!registerScore ? (
-                            <MainButton onClick={handleRegisterScore} disabled={!isLoggedIn}>ランキングに登録する</MainButton>
+                            <MainButton onClick={handleRegisterScore} disabled={!scoreEligible}>ランキングに登録する</MainButton>
                         ) : (
                             <MainButton onClick={() => router.push("/ranking")}>ランキング</MainButton>
                         )}

@@ -16,17 +16,20 @@ public class GameRateLimiter {
 
     private final int startMaxRequests;
     private final int gameMaxRequests;
+    private final int authMaxRequests;
     private final Duration windowDuration;
     private final int maxKeys;
 
     public GameRateLimiter(
         @Value("${game.rate-limit.start.max-requests:5}") int startMaxRequests,
         @Value("${game.rate-limit.game.max-requests:120}") int gameMaxRequests,
+        @Value("${game.rate-limit.auth.max-requests:5}") int authMaxRequests,
         @Value("${game.rate-limit.window:1m}") Duration windowDuration,
         @Value("${game.rate-limit.max-keys:10000}") int maxKeys
     ) {
         this.startMaxRequests = startMaxRequests;
         this.gameMaxRequests = gameMaxRequests;
+        this.authMaxRequests = authMaxRequests;
         this.windowDuration = windowDuration;
         this.maxKeys = maxKeys;
     }
@@ -42,6 +45,20 @@ public class GameRateLimiter {
         return allow(
             "game:" + normalizeClientKey(clientKey),
             gameMaxRequests
+        );
+    }
+
+    public synchronized boolean allowLogin(String clientKey) {
+        return allow(
+            "auth:login:" + normalizeClientKey(clientKey),
+            authMaxRequests
+        );
+    }
+
+    public synchronized boolean allowRegister(String clientKey) {
+        return allow(
+            "auth:register:" + normalizeClientKey(clientKey),
+            authMaxRequests
         );
     }
 

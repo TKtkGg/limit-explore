@@ -1,21 +1,24 @@
 package com.example.backend.dto.equipment;
 
-import com.example.backend.service.gamestate.equipment.EquipmentState;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 public class EquipmentRequest {
+    @NotBlank 
+    @Size(max = 50)
     private String name;
-    private EquipmentState chosenEquipment;
 
-    public EquipmentRequest(String name, EquipmentState chosenEquipment) {
+    public EquipmentRequest() {}
+
+    public EquipmentRequest(String name) {
         this.name = name;
-        this.chosenEquipment = chosenEquipment;
     }
 
     public String getName() {
         return this.name;
     }
 
-    public EquipmentState getChosenEquipment() {
-        return this.chosenEquipment;
+    public void setName(String name) {
+        this.name = name;
     }
 }

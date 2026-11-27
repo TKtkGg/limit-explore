@@ -1,15 +1,24 @@
 package com.example.backend.dto.card;
 
-import com.example.backend.service.gamestate.card.CardState;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 public class CardRequest {
-    private CardState chosenCard;
+    @NotBlank 
+    @Size(max = 50)
+    private String cardName;
 
-    public CardRequest(CardState chosenCard) {
-        this.chosenCard = chosenCard;
+    public CardRequest() {}
+
+    public CardRequest(String cardName) {
+        this.cardName = cardName;
     }
 
-    public CardState getChosenCard() {
-        return this.chosenCard;
+    public String getCardName() {
+        return cardName;
+    }
+
+    public void setCardName(String cardName) {
+        this.cardName = cardName;
     }
 }

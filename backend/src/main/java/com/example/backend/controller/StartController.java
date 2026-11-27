@@ -1,11 +1,13 @@
 package com.example.backend.controller;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.backend.service.GameSessionManager;
 import com.example.backend.service.StartService;
+import com.example.backend.service.UserPrincipal;
 
 import jakarta.validation.Valid;
 
@@ -25,10 +27,15 @@ public class StartController {
     }
 
     @PostMapping("/start")
-    public Map<String, String> start(@RequestBody @Valid StartRequest request) {
+    public Map<String, String> start(
+        @RequestBody @Valid StartRequest request,
+        @AuthenticationPrincipal UserPrincipal principal
+    ) {
         String sessionId = UUID.randomUUID().toString();
 
-        this.gameSessionManager.createGameSession(sessionId);
+        Integer ownerUserId = principal == null ? null : principal.getUserId();
+
+        this.gameSessionManager.createGameSession(sessionId, ownerUserId);
 
         try {
             startService.start(request.getName().trim(), sessionId);

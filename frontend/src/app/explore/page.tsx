@@ -15,6 +15,7 @@ import { SettingModal } from "@/components/molecules/SettingModal";
 import { useRequireSession } from "@/hooks/useRequireSession";
 import { useRequireActiveGame } from "@/hooks/useRequireActiveGame";
 import { markGameFinished } from "@/lib/session";
+import { GAME_PHASE_PATHS } from "@/lib/gamePhase";
 
 
 /** 進行ボタン配置: 中央(上向き)・左下・右下 に routeOptions の 0,1,2 を対応 */
@@ -39,6 +40,7 @@ export default function ExplorePage() {
     const { playBgm, playSfx } = useAudio();
     useRequireSession();
     useRequireActiveGame();
+    
 
     useEffect(() => {
         playBgm(BGM.explore);
@@ -48,6 +50,13 @@ export default function ExplorePage() {
         const start = async () => {
             try {
                 const response = await apiGet("/move/status");
+
+                const targetPath = GAME_PHASE_PATHS[response.phase];
+                if (response.phase !== "EXPLORE" && targetPath) {
+                    router.replace(targetPath);
+                    return;
+                }
+
                 setRemainingSteps(response.remainingSteps);
                 setCurrentLaps(response.currentLaps);
                 setTotalLaps(response.totalLaps);

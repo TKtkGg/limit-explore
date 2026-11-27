@@ -11,6 +11,8 @@ import com.example.backend.dto.equipment.EquipmentResponse;
 import com.example.backend.dto.status.StatusResponse;
 import com.example.backend.service.StatusService;
 
+import jakarta.validation.Valid;
+
 @RestController
 public class StatusController {
     private StatusService statusService;
@@ -30,7 +32,10 @@ public class StatusController {
     }
 
     @PostMapping("/equipment/change")
-    public EquipmentResponse changeEquipment(@RequestBody EquipmentRequest request, @RequestHeader("X-Session-Id") String sessionId) {
+    public EquipmentResponse changeEquipment(
+        @RequestBody @Valid EquipmentRequest request,
+        @RequestHeader("X-Session-Id") String sessionId
+    ) {
         return this.statusService.changeEquipment(request, sessionId);
     }
 }

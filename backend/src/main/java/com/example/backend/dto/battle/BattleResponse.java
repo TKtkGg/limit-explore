@@ -9,11 +9,33 @@ public class BattleResponse {
     private PlayerState playerState;
     private EnemyState enemyState;
     private BattleState battleState;
-    public BattleResponse(String message, PlayerState playerState, EnemyState enemyState, BattleState battleState) {
+    private boolean duplicate;
+
+    public BattleResponse(
+        String message,
+        PlayerState playerState,
+        EnemyState enemyState,
+        BattleState battleState
+    ) {
         this.message = message;
         this.playerState = playerState;
         this.enemyState = enemyState;
         this.battleState = battleState;
+        this.duplicate = false;
+    }
+
+    public BattleResponse(
+        String message,
+        PlayerState playerState,
+        EnemyState enemyState,
+        BattleState battleState,
+        boolean duplicate
+    ) {
+        this.message = message;
+        this.playerState = playerState;
+        this.enemyState = enemyState;
+        this.battleState = battleState;
+        this.duplicate = duplicate;
     }
     public String getMessage() {
         return message;
@@ -27,4 +49,8 @@ public class BattleResponse {
     public BattleState getBattleState() {
         return battleState;
     }
+    public boolean isDuplicate() {
+        return duplicate;
+    }
+
 }

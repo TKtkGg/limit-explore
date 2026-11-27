@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { apiGet, apiPost } from "@/lib/apiClient";
+import { apiPost } from "@/lib/apiClient";
 import { BattleState, BattleChoice } from "@/type/types";
 import { useRouter } from "next/navigation";
 import { ErrorAlert } from "@/components/atoms/ErrorAlert";
@@ -52,8 +52,8 @@ export default function BattlePage() {
     const router = useRouter();
     const effectKeyRef = useRef(0);
     useRequireSession();
-    useRequireActiveGame();
     const nextEffectKey = () => ++effectKeyRef.current;
+    const phaseReady = useRequireActiveGame();
 
     useEffect(() => {
         playBgm(BGM.battle);
@@ -61,9 +61,11 @@ export default function BattlePage() {
     }, [playBgm]);
 
     useEffect(() => {
+        if (!phaseReady) return;
+
         const start = async () => {
             try {
-                const response = await apiGet("/battle");
+                const response = await apiPost("/battle/start");
                 setBattleState(response);
                 setDisplayMessage(response.message);
                 setDisplayPlayerHp(response.playerState.hp);
@@ -79,7 +81,7 @@ export default function BattlePage() {
             }
         };
         start();
-    }, []);
+    }, [phaseReady]);
 
     useEffect(() => {
         if (!shakeTarget) return;
@@ -157,12 +159,40 @@ export default function BattlePage() {
         await sleep(800);
     };
 
+    // 二重送信を止める定数
+    // useRef を使うことで値を同期的に変更するため、
+    // 2回目のplayTurnを止めることができる。
+    const actionLockRef = useRef(false);
+
     const playTurn = async (choice?: BattleChoice, itemName?: string) => {
+        const currentBattle = battleState;
+        if (!currentBattle || actionLockRef.current) return;
+        
+        actionLockRef.current = true;
         setItemOptions([]);
         setIsActing(true);
+
+        const actionContext = {
+            battleId: currentBattle.battleState.battleId,
+            expectedTurn: currentBattle.battleState.currentTurns
+        };
+
         try {
             if (choice) {
-                const response = await apiPost("/battle/action", { playerChoice: choice });
+                const response = await apiPost("/battle/action", {
+                    ...actionContext,
+                    playerChoice: choice,
+                });
+
+                if (response.duplicate) {
+                    setBattleState(response);
+                    setDisplayPlayerHp(response.playerState.hp);
+                    setDisplayEnemyHp(response.enemyState.hp);
+                    setDisplayMessage(response.message);
+                    setEnemyDefeated(response.enemyState.hp === 0);
+                    return;
+                }
+
                 setIsPlaying(true);
                 
                 const isPlayerFastResult = isPlayerFast(response.playerState.spd, response.enemyState.spd, choice, response.battleState.enemyChoice);
@@ -190,9 +220,20 @@ export default function BattlePage() {
             }
             if (itemName) {
                 const response = await apiPost("/battle/action", {
+                    ...actionContext,
                     playerChoice: BattleChoice.ITEM,
                     itemName,
                 });
+
+                if (response.duplicate) {
+                    setBattleState(response);
+                    setDisplayPlayerHp(response.playerState.hp);
+                    setDisplayEnemyHp(response.enemyState.hp);
+                    setDisplayMessage(response.message);
+                    setEnemyDefeated(response.enemyState.hp === 0);
+                    return;
+                }
+
                 setIsPlaying(true);
                 setBattleState(response);
                 const isPlayerFastResult = isPlayerFast(response.playerState.spd, response.enemyState.spd, BattleChoice.ITEM, response.battleState.enemyChoice);
@@ -225,6 +266,7 @@ export default function BattlePage() {
                 setError("通信に失敗しました。");
             }
         } finally {
+            actionLockRef.current = false;
             setIsActing(false);
         }
     }

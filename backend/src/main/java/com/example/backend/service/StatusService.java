@@ -5,6 +5,8 @@ import org.springframework.stereotype.Service;
 import com.example.backend.dto.equipment.EquipmentRequest;
 import com.example.backend.dto.equipment.EquipmentResponse;
 import com.example.backend.dto.status.StatusResponse;
+import com.example.backend.exception.InvalidGameActionException;
+import com.example.backend.service.gamestate.equipment.EquipmentState;
 import com.example.backend.service.gamestate.session.GameSession;
 
 @Service
@@ -28,7 +30,27 @@ public class StatusService {
     public EquipmentResponse changeEquipment(EquipmentRequest request, String sessionId) {
         GameSession gameSession = this.gameSessionManager.getRequiredGameSession(sessionId);
 
-        gameSession.getPlayerState().setEquipment(gameSession.getPlayerState().getOwnedEquipmentList().stream().filter(e -> e.getName().equals(request.getName())).findFirst().orElse(null));
-        return new EquipmentResponse(gameSession.getPlayerState().getOwnedEquipmentList(), gameSession.getPlayerState().getEquipment());
+        // requestの名前と自身の保有装備を比較して、一致するものを取得
+        // 保有していない装備の場合は InvalidGameActionException で拒否
+        EquipmentState equipment = 
+            gameSession.getPlayerState()
+            .getOwnedEquipmentList()
+            .stream()
+            .filter(item ->
+                item.getName().equals(request.getName())
+            )
+            .findFirst()
+            .orElseThrow(() -> 
+                new InvalidGameActionException(
+                    "所持していない装備です。"
+                )
+            );
+        
+        gameSession.getPlayerState().setEquipment(equipment);
+
+        return new EquipmentResponse(
+            gameSession.getPlayerState().getOwnedEquipmentList(), 
+            gameSession.getPlayerState().getEquipment()
+        );
     }
 }

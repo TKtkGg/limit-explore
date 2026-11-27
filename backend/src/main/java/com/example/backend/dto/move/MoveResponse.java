@@ -1,5 +1,6 @@
 package com.example.backend.dto.move;
 
+import com.example.backend.domain.GamePhase;
 import com.example.backend.domain.SelectedRoute;
 
 public class MoveResponse {
@@ -10,8 +11,18 @@ public class MoveResponse {
     private int totalLaps;
     private SelectedRoute[] routeOptions;
     private String message;
+    private GamePhase phase;
 
-    public MoveResponse(SelectedRoute routeType, int remainingSteps, boolean stopped, int currentLaps, int totalLaps, SelectedRoute[] routeOptions, String message) {
+    public MoveResponse(
+        SelectedRoute routeType,
+        int remainingSteps,
+        boolean stopped,
+        int currentLaps,
+        int totalLaps,
+        SelectedRoute[] routeOptions,
+        String message,
+        GamePhase phase
+    ) {
         this.routeType = routeType;
         this.remainingSteps = remainingSteps;
         this.stopped = stopped;
@@ -19,6 +30,7 @@ public class MoveResponse {
         this.totalLaps = totalLaps;
         this.routeOptions = routeOptions;
         this.message = message;
+        this.phase = phase;
     }
 
     public SelectedRoute getRouteType() {
@@ -47,5 +59,9 @@ public class MoveResponse {
 
     public String getMessage() {
         return this.message;
+    }
+
+    public GamePhase getPhase() {
+        return this.phase;
     }
 }

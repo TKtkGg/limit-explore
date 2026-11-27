@@ -46,8 +46,15 @@ public class GameSessionManager {
         this.idleTimeout = idleTimeout;
     }
 
+    public GameSession createGameSession(String sessionId) {
+        return createGameSession(sessionId, null);
+    }
+
     // synchronized を使うことで、同時実行による問題を解決
-    public synchronized GameSession createGameSession(String sessionId) {
+    public synchronized GameSession createGameSession(
+        String sessionId,
+        Integer ownerUserId
+    ) {
         validateSessionId(sessionId);
         cleanupExpiredSessions(Instant.now());
 
@@ -59,6 +66,7 @@ public class GameSessionManager {
 
         GameSession gameSession = new GameSession(
             sessionId,
+            ownerUserId,
             new PlayerState(new EquipmentListState()),
             new MoveState(),
             new BattleState(),
@@ -118,6 +126,19 @@ public class GameSessionManager {
         GameSession gameSession = getGameSession(sessionId);
 
         if (gameSession == null) {
+            throw new SessionNotFoundException();
+        }
+
+        return gameSession;
+    }
+
+    public GameSession getRequiredOwnedGameSession(
+        String sessionId,
+        Integer userId
+    ) {
+        GameSession gameSession = getRequiredGameSession(sessionId);
+
+        if (!gameSession.belongsTo(userId)) {
             throw new SessionNotFoundException();
         }
 

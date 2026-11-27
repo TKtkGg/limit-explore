@@ -22,7 +22,7 @@ export default function TreasurePage() {
     const [error, setError] = useState<Error | null>(null);
     const { playBgm } = useAudio();
     useRequireSession();
-    useRequireActiveGame();
+    const phaseReady = useRequireActiveGame();
     
     useEffect(() => {
         playBgm(BGM.cave);
@@ -30,6 +30,8 @@ export default function TreasurePage() {
     }, [playBgm]);
 
     useEffect(() => {
+        if (!phaseReady) return;
+
         const fetchTreasure = async () => {
             setIsLoading(true);
             try {
@@ -47,7 +49,7 @@ export default function TreasurePage() {
             }
         };
         fetchTreasure();
-    }, []);
+    }, [phaseReady]);
 
     const handleOpenTreasure = async () => {
         if (isOpen || isOpening || isLoading) return;
@@ -70,6 +72,7 @@ export default function TreasurePage() {
     };
 
     const displayMessage = isLoading ? "読み込み中…" : message || "宝箱を発見した";
+    const showBackButton = isOpen || error !== null;
 
     return (
         <div className="relative min-h-[100dvh] w-full overflow-hidden bg-neutral-900">
@@ -92,7 +95,7 @@ export default function TreasurePage() {
                     <TreasureButton isOpen={isOpen} isOpening={isOpening} isLoading={isLoading} handleOpenTreasure={handleOpenTreasure} />
                 </div>
 
-                {isOpen ? (
+                {showBackButton ? (
                     <footer className="absolute bottom-6 left-1/2 z-20 -translate-x-1/2 sm:bottom-8 sm:left-6 sm:translate-x-0">
                         <MainButton onClick={() => router.push("/explore")} kind="back">戻る</MainButton>
                     </footer>

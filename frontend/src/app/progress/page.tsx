@@ -8,6 +8,7 @@ import { Title } from "@/components/atoms/Title";
 import { MainButton } from "@/components/atoms/MainButton";
 import { ErrorAlert } from "@/components/atoms/ErrorAlert";
 import { BACKGROUNDS } from "@/lib/imagePaths";
+import { useRequireActiveGame } from "@/hooks/useRequireActiveGame";
 
 function joinNames(names: string[]): string {
     return names.length > 0 ? names.join("・") : "なし";
@@ -20,8 +21,11 @@ export default function ProgressPage() {
     const [playerState, setPlayerState] = useState<StatusState | null>(null);
     const [isContinuing, setIsContinuing] = useState(false);
     const router = useRouter();
+    const phaseReady = useRequireActiveGame();
 
     useEffect(() => {
+        if (!phaseReady) return;
+
         const start = async () => {
             try {
                 const response = await apiGet("/progress");
@@ -38,7 +42,7 @@ export default function ProgressPage() {
             }
         };
         start();
-    }, []);
+    }, [phaseReady]);
 
     const handleBack = async () => {
         if (isContinuing) return;

@@ -3,6 +3,7 @@ package com.example.backend.service;
 import org.springframework.stereotype.Service;
 
 import com.example.backend.entity.SaveData;
+import com.example.backend.exception.GameStateConflictException;
 import com.example.backend.repository.SaveDataRepository;
 import com.example.backend.service.gamestate.session.GameSaveSnapshot;
 import com.example.backend.service.gamestate.session.GameSession;
@@ -11,6 +12,7 @@ import com.example.backend.service.gamestate.treasure.TreasureState;
 import com.example.backend.service.gamestate.shop.ShopState;
 import com.example.backend.service.gamestate.character.EnemyState;
 import com.example.backend.domain.EnemyType;
+import com.example.backend.domain.GamePhase;
 
 import tools.jackson.databind.ObjectMapper;
 
@@ -45,7 +47,13 @@ public class SaveService {
     }
 
     public void save(String sessionId, Integer userId) throws Exception {
-        GameSession gameSession = gameSessionManager.getRequiredGameSession(sessionId);
+        GameSession gameSession = gameSessionManager.getRequiredOwnedGameSession(sessionId, userId);
+
+        if (gameSession.getMoveState().getPhase() != GamePhase.EXPLORE) {
+            throw new GameStateConflictException(
+                "現在の状態ではセーブできません。"
+            );
+        }
 
         GameSaveSnapshot snapshot = new GameSaveSnapshot();
         snapshot.setPlayerState(gameSession.getPlayerState());
@@ -73,6 +81,7 @@ public class SaveService {
 
         GameSession gameSession = new GameSession(
             newSessionId,
+            userId,
             snapshot.getPlayerState(),
             snapshot.getMoveState(), 
             new BattleState(), 

@@ -16,6 +16,11 @@ export default function LoginPage() {
     const [error, setError] = useState<string | null>(null);
 
     const handleLogin = async () => {
+        if (password.length > 24 || password.length < 8) {
+            setError("パスワードは8文字以上24文字以下で入力してください。")
+            return;
+        }
+        
         try {
             await apiPost("/auth/login", { email, password });
             setError(null);

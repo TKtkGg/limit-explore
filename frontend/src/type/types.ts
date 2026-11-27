@@ -70,6 +70,7 @@ export type BattleState = {
     message: string;
     playerState: StatusState;
     enemyState: EnemyState;
+    duplicate: boolean;
     battleState: {
         currentTurns: number;
         damageToPlayer: number;
@@ -78,6 +79,7 @@ export type BattleState = {
         finished: boolean;
         playerChoice: BattleChoice;
         enemyChoice: BattleChoice;
+        battleId: string;
     };
 }
 

@@ -1,5 +1,6 @@
 package com.example.backend.service.gamestate;
 
+import com.example.backend.domain.GamePhase;
 import com.example.backend.domain.SelectedRoute;
 
 public class MoveState {
@@ -12,6 +13,7 @@ public class MoveState {
     private SelectedRoute routeType;
     private SelectedRoute[] routeOptions;
     private SelectedRoute[] randomRouteOptions;
+    private GamePhase phase;
 
     public MoveState() {
         this.remainingSteps = 25;
@@ -22,6 +24,7 @@ public class MoveState {
         this.routeType = null;
         this.routeOptions = new SelectedRoute[] {SelectedRoute.BATTLE, SelectedRoute.TREASURE, SelectedRoute.REST, SelectedRoute.CARD, SelectedRoute.SHOP};
         this.randomRouteOptions = null;
+        this.phase = GamePhase.EXPLORE;
     }
     public int getRemainingSteps() {
         return remainingSteps;
@@ -50,6 +53,9 @@ public class MoveState {
     public SelectedRoute[] getRandomRouteOptions() {
         return randomRouteOptions;
     }
+    public GamePhase getPhase() {
+        return phase;
+    }
 
     public void setRemainingSteps(int remainingSteps) {
         this.remainingSteps = remainingSteps;
@@ -71,5 +77,8 @@ public class MoveState {
     }
     public void setRandomRouteOptions(SelectedRoute[] randomRouteOptions) {
         this.randomRouteOptions = randomRouteOptions;
+    }
+    public void setPhase(GamePhase phase) {
+        this.phase = phase;
     }
 }

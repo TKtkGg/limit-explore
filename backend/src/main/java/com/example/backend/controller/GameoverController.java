@@ -11,6 +11,7 @@ import com.example.backend.service.GameSessionManager;
 import com.example.backend.service.GameoverService;
 import com.example.backend.service.SaveService;
 import com.example.backend.service.UserPrincipal;
+import com.example.backend.service.gamestate.session.GameSession;
 
 import java.util.Map;
 
@@ -35,14 +36,12 @@ public class GameoverController {
         @RequestHeader("X-Session-Id") String sessionId,
         @AuthenticationPrincipal UserPrincipal principal
     ) {
-        GameoverResponse response = gameoverService.gameover(sessionId);
+        GameSession gameSession = gameSessionManager.getRequiredGameSession(sessionId);
 
-        // ログインユーザーなら、ランキング登録できるようセッションは残す
-        // ゲストは登録できないため、セッションを削除する
-        if (principal != null) {
-            saveService.deleteByUserId(principal.getUserId());
-        } else {
-            gameSessionManager.removeGameSession(sessionId);
+        GameoverResponse response = gameoverService.gameover(sessionId, principal);
+
+        if (gameSession.getOwnerUserId() != null) {
+            saveService.deleteByUserId(gameSession.getOwnerUserId());
         }
 
         return response;
@@ -54,7 +53,6 @@ public class GameoverController {
         @AuthenticationPrincipal UserPrincipal principal
     ) {
         gameoverService.registerScore(sessionId, principal);
-        gameSessionManager.removeGameSession(sessionId);
         return Map.of("message", "ok");
     }
 }

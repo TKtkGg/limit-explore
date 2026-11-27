@@ -16,6 +16,7 @@ public class RegisterRequest {
     private String email;
 
     @NotBlank
+    @Size(min = 8, max = 24)
     private String password;
 
     public String getUsername() {

@@ -67,11 +67,12 @@ public class SecurityConfig {
                     "/card", "/card/**", "/cards",
                     "/items",
                     "/gameover",
-                    "/progress"
+                    "/progress",
+                    "/progress/continue"
                 ).permitAll()
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 // ログイン必須（セーブ・ランキング登録）
-                .requestMatchers("/save/**", "/progress/continue", "/score/register", "/ranking").authenticated()
+                .requestMatchers("/save/**", "/score/register", "/ranking").authenticated()
                 .anyRequest().denyAll()
             )
             .exceptionHandling((ex -> ex

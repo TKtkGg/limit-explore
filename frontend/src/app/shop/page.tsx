@@ -19,9 +19,10 @@ export default function ShopPage() {
     const [shop, setShop] = useState<ShopState | null>(null);
     const [error, setError] = useState<Error | null>(null);
     const [isBuying, setIsBuying] = useState(false);
+    const [isClosing, setIsClosing] = useState(false);
     const { playBgm, playSfx } = useAudio();
     useRequireSession();
-    useRequireActiveGame();
+    const phaseReady = useRequireActiveGame();
 
     useEffect(() => {
         playBgm(BGM.shop);
@@ -29,6 +30,8 @@ export default function ShopPage() {
     }, [playBgm]);
 
     useEffect(() => {
+        if (!phaseReady) return;
+
         const fetchShop = async () => {
             try {
                 const response = await apiGet("/shop");
@@ -43,7 +46,7 @@ export default function ShopPage() {
             }
         };
         fetchShop();
-    }, []);
+    }, [phaseReady]);
 
     const handleBuyMerchandise = async (merchandise: MerchandiseState) => {
         if (isBuying) return;
@@ -65,6 +68,25 @@ export default function ShopPage() {
             setIsBuying(false);
         }
     };
+
+    const handleCloseShop = async () => {
+        if (isClosing) return;
+
+        setIsClosing(true);
+
+        try {
+            await apiPost("/shop/close");
+            router.push("/explore")
+        } catch (err: unknown) {
+            if (err instanceof Error) {
+                setError(err);
+            } else {
+                setError(new Error("通信に失敗しました。"));
+            }
+        } finally {
+            setIsClosing(false);
+        }
+    }
 
     return (
         <div className="relative min-h-[100dvh] w-full overflow-hidden bg-neutral-900">
@@ -104,7 +126,13 @@ export default function ShopPage() {
                 </div>
 
                 <footer className="absolute bottom-6 left-1/2 z-20 -translate-x-1/2 sm:bottom-8 sm:left-6 sm:translate-x-0">
-                    <MainButton onClick={() => router.push("/explore")} kind="back">戻る</MainButton>
+                    <MainButton 
+                        onClick={handleCloseShop}
+                        kind="back"
+                        disabled={isClosing}
+                    >
+                        戻る
+                    </MainButton>
                 </footer>
             </div>
         </div>

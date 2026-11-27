@@ -22,9 +22,23 @@ public class GameSession {
     private List<CardState> cardLineup = new ArrayList<>();
     private List<CardState> cardDisplay = new ArrayList<>();
 
+    private Integer ownerUserId;
+    private GameSessionStatus status = GameSessionStatus.ACTIVE;
+    private Integer finalScore;
 
-    public GameSession(String sessionId, PlayerState playerState, MoveState moveState, BattleState battleState, TreasureState treasureState, ShopState shopState, EnemyState enemyState) {
+
+    public GameSession(
+        String sessionId,
+        Integer ownerUserId,
+        PlayerState playerState,
+        MoveState moveState,
+        BattleState battleState,
+        TreasureState treasureState,
+        ShopState shopState,
+        EnemyState enemyState
+    ) {
         this.sessionId = sessionId;
+        this.ownerUserId = ownerUserId;
         this.playerState = playerState;
         this.moveState = moveState;
         this.battleState = battleState;
@@ -37,6 +51,10 @@ public class GameSession {
 
     public String getSessionId() {
         return sessionId;
+    }
+
+    public Integer getOwnerUserId() {
+        return ownerUserId;
     }
 
     public PlayerState getPlayerState() {
@@ -71,6 +89,15 @@ public class GameSession {
         return cardDisplay;
     }
 
+    public GameSessionStatus getStatus() {
+        return status;
+    }
+
+    public Integer getFinalScore() {
+        return finalScore;
+    }
+
+
     public void setSessionId(String sessionId) {
         this.sessionId = sessionId;
     }
@@ -81,6 +108,26 @@ public class GameSession {
     
     public void setMoveState(MoveState moveState) {
         this.moveState = moveState;
+    }
+
+
+    public boolean belongsTo(Integer userId) {
+        return ownerUserId != null && ownerUserId.equals(userId);
+    }
+
+    public synchronized void markFinished(int score) {
+        if (status == GameSessionStatus.ACTIVE) {
+            this.finalScore = score;
+            this.status = GameSessionStatus.FINISHED;
+        }
+    }
+
+    public synchronized void markScoreRegistered() {
+        if (status != GameSessionStatus.FINISHED) {
+            throw new IllegalStateException("ゲーム結果が確定していません。");
+        }
+
+        this.status = GameSessionStatus.SCORE_REGISTERED;
     }
 
 }

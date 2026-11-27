@@ -1,12 +1,17 @@
 package com.example.backend.service;
 
 import java.util.Random;
+import java.util.UUID;
 import java.util.List;
+import java.util.Objects;
 import java.util.ArrayList;
 
 import org.springframework.stereotype.Service;
 
 import com.example.backend.dto.battle.BattleResponse;
+import com.example.backend.exception.GameStateConflictException;
+import com.example.backend.service.gamestate.BattleState;
+import com.example.backend.service.gamestate.MoveState;
 import com.example.backend.service.gamestate.card.CardState;
 import com.example.backend.service.gamestate.character.CharacterState;
 import com.example.backend.service.gamestate.character.EnemyState;
@@ -18,6 +23,7 @@ import com.example.backend.service.gamestate.item.ItemState;
 import com.example.backend.service.gamestate.item.ItemListState;
 import com.example.backend.service.gamestate.session.GameSession;
 import com.example.backend.domain.EnemyType;
+import com.example.backend.domain.GamePhase;
 import com.example.backend.domain.SelectedRoute;
 
 @Service
@@ -65,40 +71,103 @@ public class BattleService {
 
     public BattleResponse battleStart(String sessionId) {
         GameSession gameSession = this.gameSessionManager.getRequiredGameSession(sessionId);
-        //gameSession.getMoveState().setDefeatedBoss(false);
 
-        gameSession.getBattleState().reset();
-        setEnemyState(gameSession);
-        gameSession.getEnemyState().adjustLevel(gameSession.getPlayerState());
-        gameSession.getEnemyState().respawn();
-        gameSession.getPlayerState().setIsRun(false);
-        return new BattleResponse("バトル開始！", gameSession.getPlayerState(), gameSession.getEnemyState(), gameSession.getBattleState());
+        synchronized (gameSession) {
+            validateBattleStart(gameSession);
+
+            // 二重リクエストなら、現在の戦闘状態を返す
+            if (gameSession.getBattleState().getStarted()) {
+                if (gameSession.getBattleState().getFinished()) {
+                    throw new GameStateConflictException(
+                        "この戦闘はすでに終了しています。"
+                    );
+                }
+
+                return new BattleResponse(
+                    "", 
+                    gameSession.getPlayerState(), 
+                    gameSession.getEnemyState(), 
+                    gameSession.getBattleState()
+                );
+            }
+
+            gameSession.getBattleState().reset();
+            gameSession.getBattleState().setBattleId(UUID.randomUUID());
+            gameSession.getBattleState().setStarted(true);
+
+            setEnemyState(gameSession);
+            gameSession.getEnemyState().adjustLevel(gameSession.getPlayerState());
+            gameSession.getEnemyState().respawn();
+            gameSession.getPlayerState().setIsRun(false);
+
+            return new BattleResponse(
+                "バトル開始！",
+                gameSession.getPlayerState(), 
+                gameSession.getEnemyState(),
+                gameSession.getBattleState()
+            );
+        }
     }
 
     public BattleResponse battle(BattleRequest request, String sessionId) {
         GameSession gameSession = this.gameSessionManager.getRequiredGameSession(sessionId);
 
-        String message = "";
-        gameSession.getBattleState().setPlayerChoice(request.getPlayerChoice());
-        gameSession.getBattleState().setEnemyChoice(getRandomEnemyChoice());
-        gameSession.getBattleState().setDamageToPlayer(0);
-        gameSession.getBattleState().setDamageToEnemy(0);
-        gameSession.getBattleState().setHealAmount(0);
-        if(isPlayerFast(gameSession)) {
-            message = playerAction(request, gameSession);
-            if(gameSession.getEnemyState().isAlive() && !gameSession.getPlayerState().getIsRun()) {
-                message += enemyAction(gameSession);
+        synchronized (gameSession) {
+            BattleState state = gameSession.getBattleState();
+
+            // 開始していないなら拒否
+            if (!state.getStarted()) {
+                throw new GameStateConflictException(
+                    "現在は戦闘行動を実行できません。"
+                );
             }
-        } else {
-            message = enemyAction(gameSession);
-            if(gameSession.getPlayerState().isAlive() && !gameSession.getPlayerState().getIsRun()) {
-                message += playerAction(request, gameSession);
+
+            // 戦闘IDかターン数が異なる場合は、行動をせず最新の状態を返す。
+            if (!Objects.equals(request.getBattleId(), state.getBattleId())
+                || !Objects.equals(request.getExpectedTurn(), state.getCurrentTurns())
+            ) {
+                return new BattleResponse(
+                    "", 
+                    gameSession.getPlayerState(), 
+                    gameSession.getEnemyState(), 
+                    state,
+                    true
+                );
             }
-        }
-        gameSession.getEnemyState().setDefend(false);
-        gameSession.getPlayerState().setDefend(false);
-        gameSession.getBattleState().setCurrentTurns(gameSession.getBattleState().getCurrentTurns() + 1);
-        return new BattleResponse(message, gameSession.getPlayerState(), gameSession.getEnemyState(), gameSession.getBattleState());
+
+            // すでに終了しているか、BATTLE のフェーズでない場合拒否
+            if (state.getFinished()
+                || gameSession.getMoveState().getPhase() != GamePhase.BATTLE
+            ) {
+                throw new GameStateConflictException(
+                    "現在は戦闘行動を実行できません。"
+                );
+            }
+
+            String message = "";
+            gameSession.getBattleState().setPlayerChoice(request.getPlayerChoice());
+            gameSession.getBattleState().setEnemyChoice(getRandomEnemyChoice());
+            gameSession.getBattleState().setDamageToPlayer(0);
+            gameSession.getBattleState().setDamageToEnemy(0);
+            gameSession.getBattleState().setHealAmount(0);
+
+            if(isPlayerFast(gameSession)) {
+                message = playerAction(request, gameSession);
+                if(gameSession.getEnemyState().isAlive() && !gameSession.getPlayerState().getIsRun()) {
+                    message += enemyAction(gameSession);
+                }
+            } else {
+                message = enemyAction(gameSession);
+                if(gameSession.getPlayerState().isAlive() && !gameSession.getPlayerState().getIsRun()) {
+                    message += playerAction(request, gameSession);
+                }
+            }
+
+            gameSession.getEnemyState().setDefend(false);
+            gameSession.getPlayerState().setDefend(false);
+            gameSession.getBattleState().setCurrentTurns(gameSession.getBattleState().getCurrentTurns() + 1);
+            return new BattleResponse(message, gameSession.getPlayerState(), gameSession.getEnemyState(), gameSession.getBattleState());
+        } 
     }
 
     public BattleChoice getRandomEnemyChoice() {
@@ -162,7 +231,7 @@ public class BattleService {
             gameSession.getBattleState().setDamageToPlayer(damage);
         }
         targetState.setHp(targetState.getHp() - damage);
-        if(targetState.getHp() < 0) {
+        if(targetState.getHp() <= 0) {
             targetState.setHp(0);
             message = result(attackerState.getName(), gameSession);
         }
@@ -200,12 +269,26 @@ public class BattleService {
     public String result(String winnerName, GameSession gameSession) {
         gameSession.getBattleState().setFinished(true);
 
-        if(winnerName != null && winnerName.equals(gameSession.getPlayerState().getName())) {
-            if (gameSession.getEnemyState().getEnemyType().equals(EnemyType.BOSS)) {
+        // プレイヤーが勝利した場合
+        if(winnerName != null 
+            && winnerName.equals(gameSession.getPlayerState().getName())
+        ) {
+            if (gameSession.getEnemyState()
+                .getEnemyType().equals(EnemyType.BOSS)
+            ) {
                 gameSession.getMoveState().setDefeatedBoss(true);
-                if (gameSession.getMoveState().getCurrentLaps() == gameSession.getMoveState().getTotalLaps()) {
+
+                if (gameSession.getMoveState().getCurrentLaps()
+                    == gameSession.getMoveState().getTotalLaps()
+                ) {
                     gameSession.getMoveState().setCleared(true);
                 }
+
+                gameSession.getMoveState().setPhase(GamePhase.CARD);
+
+            } else {
+                gameSession.getMoveState().setRouteType(null);
+                gameSession.getMoveState().setPhase(GamePhase.EXPLORE);
             }
 
             int[] reward = applyCards(gameSession.getEnemyState().getGold(), gameSession.getEnemyState().getExp(), gameSession);
@@ -214,9 +297,16 @@ public class BattleService {
             gameSession.getPlayerState().setGold(gameSession.getPlayerState().getGold() + reward[0]);
             
             return winnerName + "の勝利！ +" + reward[1] + "EXP +" + reward[0] + "Gold " + message;
+
+        // 敵が勝利した場合
         } else if(winnerName != null && winnerName.equals(gameSession.getEnemyState().getName())) {
+            gameSession.getMoveState().setPhase(GamePhase.FINISHED);
             return gameSession.getPlayerState().getName() + "の敗北！";
+        
+        // 逃げた場合
         } else {
+            gameSession.getMoveState().setRouteType(null);
+            gameSession.getMoveState().setPhase(GamePhase.EXPLORE);
             return "逃げた！";
         }
     }
@@ -253,5 +343,17 @@ public class BattleService {
             }
         }
         return new int[] {gold, exp};
+    }
+
+
+    private void validateBattleStart(GameSession gameSession) {
+        MoveState moveState = gameSession.getMoveState();
+
+        // 選択されたルートが BATTLE でないなら拒否
+        if (moveState.getPhase() != GamePhase.BATTLE) {
+            throw new GameStateConflictException(
+                "現在は戦闘を開始できません。"
+            );
+        }
     }
 }

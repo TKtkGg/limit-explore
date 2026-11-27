@@ -55,7 +55,7 @@ export default function Home() {
 
     const handleContinue = async () => {
         try {
-            const response = await apiGet("/save");
+            const response = await apiPost("/save/load");
             if (!response.sessionId) {
                 alert("セーブデータがありません。");
                 return;

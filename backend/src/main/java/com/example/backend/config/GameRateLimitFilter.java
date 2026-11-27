@@ -23,12 +23,13 @@ public class GameRateLimitFilter extends OncePerRequestFilter {
         "/move",
         "/move/rest",
         "/move/status",
-        "/battle",
+        "/battle/start",
         "/battle/action",
         "/treasure",
         "/treasure/open",
         "/shop",
         "/shop/buy",
+        "/shop/close",
         "/status",
         "/equipment",
         "/equipment/change",
@@ -40,11 +41,16 @@ public class GameRateLimitFilter extends OncePerRequestFilter {
         "/progress",
         "/progress/continue",
         "/save",
+        "/save/load",
         "/score/register",
         "/ranking"
     );
 
     private static final String INVALID_BUCKET = "invalid";
+
+    // Render でのデプロイを行うため、プロキシのIPアドレスではなく、
+    // Cloudflare が認識したIPアドレスを使う。
+    private static final String CLOUDFLARE_CLIENT_IP_HEADER = "CF-Connecting-IP";
 
     private final GameRateLimiter gameRateLimiter;
     private final UrlPathHelper urlPathHelper = new UrlPathHelper();
@@ -76,11 +82,14 @@ public class GameRateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        String clientKey = request.getRemoteAddr();
+        String clientKey = resolveClientIp(request);
 
-        boolean allowed = "start".equals(bucket)
-            ? gameRateLimiter.allowStart(clientKey)
-            : gameRateLimiter.allowGame(clientKey);
+        boolean allowed = switch (bucket) {
+            case "start" -> gameRateLimiter.allowStart(clientKey);
+            case "login" -> gameRateLimiter.allowLogin(clientKey);
+            case "register" -> gameRateLimiter.allowRegister(clientKey);
+            default -> gameRateLimiter.allowGame(clientKey);
+        };
 
         // レート制限時の処理
         if (!allowed) {
@@ -89,7 +98,7 @@ public class GameRateLimitFilter extends OncePerRequestFilter {
                 "Retry-After",
                 String.valueOf(gameRateLimiter.getRetryAfterSeconds())
             );
-            response.setContentType(("application/json"));
+            response.setContentType("application/json;charset=UTF-8");
             response.getWriter().write(
                 "{\"message\":\"リクエストが多すぎます。しばらくしてから再試行してください。\"}"
             );
@@ -119,10 +128,41 @@ public class GameRateLimitFilter extends OncePerRequestFilter {
             return "start";
         }
 
+        if ("POST".equalsIgnoreCase(request.getMethod())
+            && "/auth/login".equals(path)
+        ) {
+            return "login";
+        }
+
+        if ("POST".equalsIgnoreCase(request.getMethod())
+            && "/auth/register".equals(path)
+        ) {
+            return "register";
+        }
+
         if (GAME_PATHS.contains(path)) {
             return "game";
         }
 
         return null;
+    }
+
+    private String resolveClientIp(HttpServletRequest request) {
+        String clientIp = request.getHeader(CLOUDFLARE_CLIENT_IP_HEADER);
+
+        // ローカル環境など、Cloudflareを通らない場合は接続もとIPを使う
+        if (clientIp == null || clientIp.isBlank()) {
+            return request.getRemoteAddr();
+        }
+
+        String normalizedIp = clientIp.trim();
+
+        // CF-Connecting-IP は単一のIPを表す想定のため、
+        // 複数値や不正な形式なら、転送ヘッダーとして扱わない。
+        if (normalizedIp.contains(",")) {
+            return request.getRemoteAddr();
+        }
+
+        return normalizedIp;
     }
 }
