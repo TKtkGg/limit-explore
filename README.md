@@ -1,7 +1,5 @@
 # LIMIT EXPLORE
 
-> **Status:** 完成 — タイトルからゲームクリア / ゲームオーバー・ランキングまで一連のプレイ体験を実装済み
-
 限られた「マス（25 手 × 3 ラップ）」の中で探索・戦闘・強化を行い、最終スコアで競い合う Web ゲームです。  
 Java（Spring Boot）でゲームロジックと API を構築し、Next.js で操作 UI を提供するフルスタック構成です。
 
@@ -37,7 +35,7 @@ Java（Spring Boot）でゲームロジックと API を構築し、Next.js で�
 | BOSS | 各ラップ最終マスで出現。撃破後にスペシャルカード選択と中間発表へ |
 
 ラップが進むと探索背景が変化し、出現敵の傾向も変わります。ボス撃破後はスペシャルカードを獲得でき、中間発表画面でスコアと進行状況を確認して次ラップへ進めます。  
-全ラップクリア、または戦闘敗北・マス枯渇でゲーム終了。最終スコアを PostgreSQL に保存し、ランキングで競い合います。
+全ラップクリア、または戦闘敗北・マス枯渇でゲーム終了。ログインして開始したゲームの結果を PostgreSQL に保存し、ランキングで競い合います。ゲストでもプレイできますが、ランキング登録にはログインが必要です。
 
 ### 作成背景
 
@@ -48,12 +46,12 @@ Java（Spring Boot）でゲームロジックと API を構築し、Next.js で�
 
 ## 技術スタック
 
-| 領域 | 技術 |
-|------|------|
-| Frontend | TypeScript, Next.js 16 (App Router), Tailwind CSS 4 |
-| Backend | Java 21, Spring Boot 4, Spring Security |
-| Database | PostgreSQL 16 (Docker) |
-| インフラ | Docker Compose（DB のみ） |
+| 領域 | 技術 / 用途 | 実行環境 |
+|------|------------|----------|
+| Frontend | TypeScript, Next.js 16 (App Router), Tailwind CSS 4 | Vercel |
+| Backend | Java 21, Spring Boot 4, Spring Security | Render（Docker Web Service） |
+| Database | PostgreSQL | 開発: Docker Compose / 本番: Neon |
+| ローカル開発 | Docker Compose（PostgreSQL のみ） | ローカル PC |
 
 ### 技術選定理由
 
@@ -71,24 +69,20 @@ Java（Spring Boot）でゲームロジックと API を構築し、Next.js で�
 ### 全体構成
 
 ```
-Browser (Next.js)
-    │  fetch + X-Session-Id / Cookie (apiClient.ts)
-    ▼
-Spring Boot REST API
-    ├── config/            … CORS / Security
-    ├── Controller         … HTTP エンドポイント
-    ├── Service            … ユースケース単位のビジネスロジック
-    ├── GameSessionManager … sessionId ごとのゲーム状態を管理
-    ├── gamestate/         … プレイヤー・移動・戦闘・装備などの状態
-    │   └── session/       … GameSession / GameSaveSnapshot
-    ├── domain/            … ルート種別・敵種別・戦闘選択などの値オブジェクト
-    ├── dto/               … リクエスト / レスポンスの型定義
-    ├── entity/            … User / SaveData / ScoreRecord
-    └── repository/        … DB アクセス
-         │
-         ▼
-    PostgreSQL（ユーザー・セーブデータ・スコアランキング）
+ブラウザー
+    ├── 画面を取得 ───────────────> Vercel（Next.js）
+    │
+    └── HTTPS API（Cookie / CSRF / X-Session-Id）
+                                  │
+                                  ▼
+                         Render（Spring Boot / Docker）
+                            ├── GameSessionManager
+                            │   └── 実行中のゲーム状態（メモリ上）
+                            └── Neon PostgreSQL
+                                └── ユーザー / セーブ / スコア
 ```
+
+ブラウザー上のフロントエンドから Render の API を直接呼び出します。Cookie を使う認証とクロスオリジン通信のため、バックエンドでは CORS と CSRF を設定しています。開発時は PostgreSQL を Docker Compose で起動し、本番では Neon を使います。
 
 ### バックエンドの設計判断
 
@@ -97,16 +91,16 @@ Spring Boot REST API
 プレイヤー・敵・カード・装備・ショップ・宝箱などの状態を `service/gamestate/` 配下に配置し、Service 層がこれらを組み合わせてユースケースを実現しています。  
 ドメインの状態と API 向けの処理を分けつつ、1 プレイ分は `GameSession` に束ねています。
 
-**2. `sessionId` によるマルチプレイ対応**
+**2. `sessionId` によるゲーム状態の分離**
 
 ゲーム開始時に UUID の `sessionId` を発行し、`GameSessionManager`（`ConcurrentHashMap`）でプレイごとの `GameSession` を保持します。  
-各 API は `X-Session-Id` ヘッダーで対象セッションを特定するため、**複数タブ・複数ユーザーが同時にプレイしても状態が干渉しません**。  
+ゲーム進行 API は `X-Session-Id` ヘッダーで対象セッションを特定するため、**複数のゲーム状態が互いに干渉しません**。
 フロントエンドは `localStorage` に `sessionId` を保存し、`apiClient.ts` が全リクエストへ自動付与。`useRequireSession` / `useRequireActiveGame` で画面遷移もガードしています。
 
 **3. ゲストプレイとログイン必須機能の分離**
 
 Spring Security により、探索・戦闘などのゲーム進行はゲストでも利用可能にし、**セーブ / ロード・スコア登録・ランキング**はログイン必須にしています。  
-遊びに入るハードルを下げつつ、永続化が必要な機能だけ認証を要求する方針です。
+遊びに入るハードルを下げつつ、永続化が必要な機能だけ認証を要求する方針です。ランキング登録できるのは、ログイン状態で開始し、終了した本人のゲームセッションです。
 
 **4. DTO による API 契約の明示**
 
@@ -147,33 +141,6 @@ Spring Security により、探索・戦闘などのゲーム進行はゲスト�
 
 ---
 
-## 開発状況
-
-### 完成済み
-
-- [x] ゲームコアロジック（探索・戦闘・ショップ・休憩・宝箱・カード・ボス）
-- [x] 3 ラップ構成とラップ最終マスのボス戦
-- [x] ボス撃破後のスペシャルカード選択・中間発表（progress）
-- [x] REST API（認証・セーブを含む Controller 一式）
-- [x] `sessionId` によるセッション分離（マルチプレイ対応）
-- [x] ユーザー登録 / ログイン / ログアウト（Spring Security + Cookie）
-- [x] ゲストプレイ（ログインなしでもゲーム進行可能）
-- [x] セーブ / ロード（`GameSaveSnapshot` を JSON で永続化）
-- [x] スコア計算のサーバー側集約とランキング Top 100 表示
-- [x] フロントエンド全画面と API 連携（タイトル → 探索 → 各イベント → クリア / ゲームオーバー → ランキング）
-- [x] 全画面のレイアウトとレスポンシブ対応
-- [x] 戦闘アニメーション（ダメージ表示・エフェクト・撃破演出）
-- [x] BGM / SE と音量設定
-- [x] 敵・装備・通常カード / スペシャルカードなどのコンテンツ拡充
-
-### 今後の改善案
-
-- [ ] さらなるバランス調整
-- [ ] コンテンツの追加拡張（イベント・敵・装備・カード）
-- [ ] UI / UX の磨き込み
-
----
-
 ## 工夫した点
 
 ### `sessionId` による複数プレイの分離
@@ -194,7 +161,18 @@ Spring Security により、探索・戦闘などのゲーム進行はゲスト�
 
 - ゲーム進行 API は `permitAll`、セーブ・スコア登録・ランキングは `authenticated`
 - ログインなしでも開始できる一方、スコアを残したい場合はアカウント作成を促す導線
-- パスワードは BCrypt でハッシュ化し、セッション Cookie で認証状態を維持
+- 登録パスワードは 8〜24 文字。DB には BCrypt でハッシュ化して保存
+
+### 認証・API 保護
+
+- `GET /auth/csrf` で CSRF トークンを取得し、フロントエンドは POST リクエストに `X-CSRF-TOKEN` を付けます。
+- ログイン時にセッション ID を更新し、認証情報は Spring Security の `SecurityContextRepository` を通じて HTTP セッションに保存します。
+- セッション Cookie は `HttpOnly`。本番では `Secure` と `SameSite=None` を設定し、HTTPS のフロントエンドからの Cookie 付き API 通信に対応します。
+- CORS は設定したフロントエンドの Origin のみを許可し、Cookie 付き通信を有効にします。
+- DTO の `@Valid` とフィールド制約で、アカウント情報やゲーム操作の入力を検証します。ゲームルート・カード候補・進行フェーズはサーバー側で確認します。
+- スコアはサーバー側で算出します。ゲーム終了とセッション所有者を確認し、本人がログイン状態で開始したゲームだけを登録対象にします。
+- ログイン・登録・ゲーム API にはアプリ内のレート制限を設け、ゲームセッション数とアイドル時間にも上限を設けています。
+- DB 例外の詳細はサーバーログに記録し、API 利用者には一般化したエラーを返します。本番の標準エラー応答でもスタックトレース等を含めない設定です。
 
 ### セーブデータのスナップショット化
 
@@ -229,79 +207,81 @@ Spring Security により、探索・戦闘などのゲーム進行はゲスト�
 
 ```
 explore-mass-game/
-├── backend/                          # Spring Boot API
-│   └── src/main/java/com/example/backend/
-│       ├── config/                   # CORS / Security
-│       ├── controller/               # REST エンドポイント
-│       ├── service/
-│       │   ├── GameSessionManager.java
-│       │   ├── ScoreService.java
-│       │   ├── SaveService.java
-│       │   ├── UserService.java
-│       │   └── gamestate/
-│       │       ├── session/          # GameSession / GameSaveSnapshot
-│       │       ├── character/        # Player / Enemy
-│       │       ├── card/             # 通常カード / スペシャルカード
-│       │       ├── equipment/
-│       │       ├── item/
-│       │       ├── shop/
-│       │       └── treasure/
-│       ├── domain/                   # SelectedRoute / EnemyType など
-│       ├── dto/                      # リクエスト / レスポンス
-│       ├── entity/                   # User / SaveData / ScoreRecord
-│       ├── repository/
-│       └── exception/
-├── frontend/                         # Next.js UI
-│   ├── public/
-│   │   ├── audio/                    # BGM / SE
-│   │   ├── background/               # 背景画像（ラップ別含む）
-│   │   ├── effects/                  # 戦闘エフェクト画像
-│   │   ├── icon/                     # UI アイコン
-│   │   └── img/                      # 敵・カード・宝箱など
+├── .env.example                      # ローカル Docker 用の例。秘密情報は含めない
+├── backend/
+│   ├── Dockerfile                    # Render 用コンテナ
+│   ├── pom.xml
 │   └── src/
-│       ├── app/                      # 画面（App Router）
-│       │   ├── login/ / signup/
-│       │   ├── explore/ / battle/ / shop/ ...
-│       │   └── progress/             # ボス後の中間発表
-│       ├── components/
-│       │   ├── atoms/
-│       │   ├── molecules/
-│       │   └── providers/            # AudioProvider
+│       ├── main/java/com/example/backend/
+│       │   ├── config/               # CORS / Security / レート制限フィルター
+│       │   ├── controller/           # REST エンドポイント
+│       │   ├── domain/               # ルート・敵種別など
+│       │   ├── dto/                  # API リクエスト / レスポンス
+│       │   ├── entity/               # User / SaveData / ScoreRecord
+│       │   ├── exception/            # 例外・API エラー処理
+│       │   ├── repository/           # DB アクセス
+│       │   └── service/
+│       │       ├── gamestate/        # ゲーム状態
+│       │       └── treasure/         # 宝箱処理
+│       ├── main/resources/
+│       │   ├── application.properties
+│       │   ├── application-prod.properties
+│       │   └── application-local.properties # ローカル専用・Git 管理外
+│       └── test/
+├── frontend/
+│   ├── package.json
+│   ├── public/                       # 音声・背景・画像素材
+│   └── src/
+│       ├── app/                      # App Router の各画面
+│       ├── components/               # atoms / molecules / providers
 │       ├── hooks/                    # セッション・画面ガード
 │       ├── lib/                      # API / session / アセットパス
-│       └── type/
+│       └── type/                     # フロントエンドの型
 ├── docs/screenshots/
-└── docker-compose.yml
+├── docker-compose.yml                # ローカル PostgreSQL
+└── README.md
 ```
+
+ローカル専用の `.env`、`frontend/.env.local`、`application-local.properties` は Git に含めません。
 
 ---
 
 ## API エンドポイント（概要）
 
-| Method | Path | 用途 |
-|--------|------|------|
-| POST | `/auth/register` | ユーザー登録 |
-| POST | `/auth/login` | ログイン |
-| GET | `/auth/user` | ログイン状態取得 |
-| POST | `/auth/logout` | ログアウト |
-| POST | `/start` | ゲーム開始（`sessionId` 発行） |
-| GET | `/move/status` | 現在の探索状態取得 |
-| POST | `/move` | ルート選択・移動 |
-| POST | `/move/rest` | 休憩（HP 回復） |
-| GET/POST | `/battle/*` | 戦闘開始・行動 |
-| GET/POST | `/shop/*` | ショップ |
-| GET/POST | `/treasure/*` | 宝箱 |
-| GET/POST | `/card/*` | カード選択・所持一覧 |
-| GET | `/items` | 所持アイテム一覧 |
-| GET | `/status` | プレイヤーステータス |
-| GET/POST | `/equipment/*` | 装備 |
-| GET | `/progress` | 中間発表（スコア・状態） |
-| POST | `/progress/continue` | 次ラップへ続行 |
-| POST | `/save` | セーブ（要ログイン） |
-| GET | `/save` | ロード（要ログイン） |
-| GET | `/gameover` | ゲーム終了・スコア表示 |
-| POST | `/score/register` | スコア登録（サーバー側で計算・要ログイン） |
-| GET | `/ranking` | ランキング取得（要ログイン） |
+| Method | Path | 用途 | 認証 |
+|--------|------|------|------|
+| GET | `/auth/csrf` | CSRF トークン取得 | 不要 |
+| POST | `/auth/register` | ユーザー登録 | 不要 |
+| POST | `/auth/login` | ログイン | 不要 |
+| GET | `/auth/user` | ログイン状態取得 | 不要 |
+| POST | `/auth/logout` | ログアウト | 不要 |
+| POST | `/start` | ゲーム開始・`sessionId` 発行 | 不要 |
+| GET | `/move/status` | 現在の探索状態取得 | 不要 |
+| POST | `/move` | ルート選択・移動 | 不要 |
+| POST | `/move/rest` | 休憩・HP 回復 | 不要 |
+| POST | `/battle/start` | 戦闘開始・状態取得 | 不要 |
+| POST | `/battle/action` | 戦闘行動 | 不要 |
+| GET | `/shop` | ショップ表示 | 不要 |
+| POST | `/shop/buy` | 商品購入 | 不要 |
+| POST | `/shop/close` | ショップを閉じて探索へ戻る | 不要 |
+| GET | `/treasure` | 宝箱イベント表示 | 不要 |
+| POST | `/treasure/open` | 宝箱を開ける | 不要 |
+| GET | `/card` | 選択可能なカード取得 | 不要 |
+| GET | `/cards` | 所持カード取得 | 不要 |
+| POST | `/card/choose` | カード選択 | 不要 |
+| GET | `/status` | プレイヤーステータス取得 | 不要 |
+| GET | `/equipment` | 装備一覧取得 | 不要 |
+| POST | `/equipment/change` | 装備変更 | 不要 |
+| GET | `/items` | 所持アイテム一覧取得 | 不要 |
+| GET | `/progress` | 中間発表・進行状態取得 | 不要 |
+| POST | `/progress/continue` | 次ラップへ続行 | ゲスト可（所有者確認あり） |
+| POST | `/save` | セーブ | 要ログイン |
+| POST | `/save/load` | セーブデータのロード | 要ログイン |
+| GET | `/gameover` | 終了結果・スコア取得 | ゲスト可（所有者確認あり） |
+| POST | `/score/register` | 終了した本人のスコア登録 | 要ログイン |
+| GET | `/ranking` | ランキング取得 | 要ログイン |
+
+ゲームセッションを扱う API では、開始時に返された `sessionId` を `X-Session-Id` ヘッダーで送ります。POST リクエストには CSRF トークンも必要です。フロントエンドの `apiClient.ts` がトークン取得とヘッダー付与を行います。
 
 ---
 
@@ -316,19 +296,33 @@ explore-mass-game/
 ### 1. データベース起動
 
 ```bash
+cp .env.example .env
 docker compose up -d
 ```
 
-PostgreSQL が `localhost:5433` で起動します。
+必要に応じて `.env` の PostgreSQL 用ローカル値を変更します。このファイルは Git に追加しません。PostgreSQL が `localhost:5433` で起動します。
 
-### 2. バックエンド起動
+### 2. ローカル用バックエンド設定と起動
+
+Git 管理外の `backend/src/main/resources/application-local.properties` を作成します。以下のユーザー名・パスワードは `.env.example` の例なので、変更した場合は `.env` と同じ値にしてください。
+
+```properties
+spring.datasource.url=jdbc:postgresql://localhost:5433/explore_game
+spring.datasource.username=local_user
+spring.datasource.password=change-me-local
+cors.allowed-origins=http://localhost:3001
+server.servlet.session.cookie.same-site=lax
+server.servlet.session.cookie.secure=false
+```
+
+ローカルプロファイルを有効にしてバックエンドを起動します。
 
 ```bash
 cd backend
-./mvnw spring-boot:run
+SPRING_PROFILES_ACTIVE=local ./mvnw spring-boot:run
 ```
 
-API は `http://localhost:8080` で待ち受けます。
+API は `http://localhost:8080` で待ち受けます。Render 用の `application-prod.properties` は本番環境でのみ使用します。
 
 ### 3. フロントエンド起動
 
@@ -337,25 +331,41 @@ cd frontend
 npm install
 ```
 
-`frontend/.env.local` を作成:
+`frontend/.env.local` を作成します。
 
 ```env
 NEXT_PUBLIC_API_URL=http://localhost:8080
 ```
 
 ```bash
-npm run dev -- -p 3001
+npm run dev
 ```
 
-ブラウザで `http://localhost:3001` を開きます（バックエンドの CORS 設定が `localhost:3001` を許可）。
+ブラウザーで `http://localhost:3001` を開きます（バックエンドの CORS 設定が `http://localhost:3001` を許可）。
 
----
+### 本番環境の設定
 
-## ロードマップ
+本番環境変数はコードや README に値を保存せず、各サービスのダッシュボードで設定します。
 
-1. **バランス調整の継続** — 敵の強さ・報酬・スコア計算のチューニング
-2. **コンテンツ拡張** — 敵・装備・カード・イベントの追加
-3. **体験の磨き込み** — UI / UX 改善、リプレイ性の向上
+**Vercel（フロントエンド）**
+
+| Key | Value |
+|-----|-------|
+| `NEXT_PUBLIC_API_URL` | Render のバックエンド URL（例: `https://<service>.onrender.com`） |
+
+`NEXT_PUBLIC_` の値はブラウザーへ公開されます。API URL は秘密情報ではありません。DB の接続情報は設定しないでください。
+
+**Render（バックエンド）**
+
+| Key | 用途 |
+|-----|------|
+| `SPRING_PROFILES_ACTIVE` | `prod` |
+| `SPRING_DATASOURCE_URL` | Neon の pooler ホストと DB 名を使った JDBC URL |
+| `SPRING_DATASOURCE_USERNAME` | Neon の Role 名 |
+| `SPRING_DATASOURCE_PASSWORD` | Neon の Role パスワード（Secret） |
+| `CORS_ALLOWED_ORIGINS` | Vercel の本番 Origin（例: `https://<project>.vercel.app`） |
+
+JDBC URL は `jdbc:postgresql://<pooler-host>/<database>?sslmode=require&channel_binding=require` の形式です。URL にユーザー名やパスワードを含めず、別の環境変数で設定します。CORS の Origin はフロントエンドの実際のドメインと完全一致させます。Render の `PORT` はサービスから提供されます。
 
 ---
 
@@ -369,3 +379,4 @@ npm run dev -- -p 3001
 
 - GitHub: [https://github.com/TKtkGg](https://github.com/TKtkGg)
 - リポジトリ: [https://github.com/TKtkGg/explore-mass-game](https://github.com/TKtkGg/explore-mass-game)
+- DEMO: [https://limit-explore.vercel.app](https://limit-explore.vercel.app)
